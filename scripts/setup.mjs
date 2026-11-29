@@ -37,8 +37,8 @@ const HOOKS_FILE = path.join(PLUGIN_ROOT, 'hooks', 'codex-hooks.json');
 const CLAUDE_HOOKS_FILE = path.join(PLUGIN_ROOT, 'hooks', 'claude-hooks.json');
 const CLAUDE_PLUGIN_ROOT = './plugins/somestoken';
 const COMMAND_TIMEOUT_MS = 30_000;
-const OUTPUT_LIMIT = 4096;
-const INVENTORY_OUTPUT_LIMIT = 1024 * 1024;
+const HOOK_STATUS_OUTPUT_LIMIT = 4096;
+const CLI_OUTPUT_LIMIT = 1024 * 1024;
 const DESKTOP_STEP = { name: 'desktop_surface', status: 'manual', detail: 'check that SomesToken is enabled in Codex Desktop' };
 const MANUAL_STEPS = [
   { name: 'hook_trust', status: 'manual', detail: 'run codex in a terminal, open /hooks, and review and approve any SomesToken hooks marked modified or untrusted' },
@@ -197,16 +197,12 @@ function runCommand(command, args, root, env, marker) {
     shell: false,
     encoding: 'utf8',
     timeout: COMMAND_TIMEOUT_MS,
-    maxBuffer: OUTPUT_LIMIT,
+    maxBuffer: CLI_OUTPUT_LIMIT,
   });
-  if (result.error?.code === 'ENOENT') return { status: 'unavailable', marker: false, exitCode: null };
-  const output = [result.stdout ?? '', result.stderr ?? ''].join('').slice(0, OUTPUT_LIMIT);
-  const markerPresent = !marker || output.includes(marker);
-  return {
-    status: result.status === 0 && markerPresent ? 'pass' : 'fail',
-    marker: markerPresent,
-    exitCode: result.status,
-  };
+  if (result.error?.code === 'ENOENT') return 'unavailable';
+  if (result.error || result.status !== 0) return 'fail';
+  if (marker && !result.stdout.includes(marker) && !result.stderr.includes(marker)) return 'fail';
+  return 'pass';
 }
 
 function baseResult(fingerprint, checks, state, options = {}) {
@@ -257,7 +253,7 @@ function installedCodexPluginCheck(command, root, env, expectedVersion) {
     shell: false,
     encoding: 'utf8',
     timeout: COMMAND_TIMEOUT_MS,
-    maxBuffer: INVENTORY_OUTPUT_LIMIT,
+    maxBuffer: CLI_OUTPUT_LIMIT,
   });
   if (result.error || result.status !== 0) {
     return { state: 'installation_unavailable', status: 'unavailable', detail: 'Codex could not read the installed plugin inventory' };
@@ -299,7 +295,7 @@ export function confirmCodexInstallation(command, root, env, checks, expectedVer
 function codexHookCheck(command, root, env, checks, expectedVersion) {
   const helper = fileURLToPath(new URL('./lib/codex-hook-status.mjs', import.meta.url));
   const result = spawnSync(process.execPath, [helper, command, expectedVersion], {
-    cwd: root, env, shell: false, encoding: 'utf8', timeout: 5_000, maxBuffer: OUTPUT_LIMIT,
+    cwd: root, env, shell: false, encoding: 'utf8', timeout: 5_000, maxBuffer: HOOK_STATUS_OUTPUT_LIMIT,
   });
   let counts;
   try {
@@ -332,7 +328,7 @@ function installedClaudePluginCheck(command, root, env, checks, expectedVersion)
     shell: false,
     encoding: 'utf8',
     timeout: COMMAND_TIMEOUT_MS,
-    maxBuffer: INVENTORY_OUTPUT_LIMIT,
+    maxBuffer: CLI_OUTPUT_LIMIT,
   });
   if (result.error || result.status !== 0) {
     checks.push(check('claude_plugin_discovery', 'unavailable', 'Claude plugin inventory is unavailable; repository package remains independently verified'));
@@ -371,32 +367,14 @@ function installedClaudePluginCheck(command, root, env, checks, expectedVersion)
 }
 
 function installationStep(command, checks, name, args, root, env, marker) {
-  const result = runCommand(command, args, root, env, marker);
-  const detail = result.status === 'pass'
+  const status = runCommand(command, args, root, env, marker);
+  const detail = status === 'pass'
     ? 'Codex lifecycle command completed'
-    : result.status === 'unavailable'
+    : status === 'unavailable'
       ? 'Codex CLI is not installed'
       : 'Codex lifecycle command failed';
-  checks.push(check(name, result.status, detail));
-  return result.status === 'fail' ? 'blocked' : result.status;
-}
-
-function claudeObservation(command, checks, name, args, root, env, marker, passDetail, missingDetail) {
-  const result = runCommand(command, args, root, env, marker);
-  if (result.status === 'unavailable') {
-    checks.push(check(name, 'unavailable', 'Claude CLI is not installed'));
-    return 'unavailable';
-  }
-  if (result.status === 'pass') {
-    checks.push(check(name, 'pass', passDetail));
-    return 'pass';
-  }
-  if (result.exitCode === 0 && !result.marker) {
-    checks.push(check(name, 'manual', missingDetail));
-    return 'manual';
-  }
-  checks.push(check(name, 'fail', 'Claude CLI check failed'));
-  return 'fail';
+  checks.push(check(name, status, detail));
+  return status === 'fail' ? 'blocked' : status;
 }
 
 function runClaudeSetup(options, root, cwd, env) {
@@ -415,16 +393,13 @@ function runClaudeSetup(options, root, cwd, env) {
   if (checks.some((entry) => entry.status === 'fail')) return baseResult(inspected.fingerprint, checks, 'blocked', baseOptions);
 
   const claudeCommand = options.claudeCommand || 'claude';
-  const validation = claudeObservation(
-    claudeCommand,
-    checks,
-    'claude_plugin_validation',
-    ['plugin', 'validate', CLAUDE_PLUGIN_ROOT, '--strict'],
-    root,
-    env,
-    'Validation passed',
-    'Claude plugin manifest validated',
-  );
+  const validation = runCommand(claudeCommand, ['plugin', 'validate', CLAUDE_PLUGIN_ROOT, '--strict'], root, env, 'Validation passed');
+  const validationDetail = {
+    pass: 'Claude plugin manifest validated',
+    unavailable: 'Claude CLI is not installed',
+    fail: 'Claude CLI did not confirm strict plugin validation',
+  };
+  checks.push(check('claude_plugin_validation', validation, validationDetail[validation]));
   if (validation === 'unavailable') return baseResult(inspected.fingerprint, checks, 'unavailable', baseOptions);
   if (validation !== 'pass') return baseResult(inspected.fingerprint, checks, 'blocked', baseOptions);
 
