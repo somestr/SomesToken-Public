@@ -40,10 +40,6 @@ const COMMAND_TIMEOUT_MS = 30_000;
 const HOOK_STATUS_OUTPUT_LIMIT = 4096;
 const CLI_OUTPUT_LIMIT = 1024 * 1024;
 const DESKTOP_STEP = { name: 'desktop_surface', status: 'manual', detail: 'check that SomesToken is enabled in Codex Desktop' };
-const MANUAL_STEPS = [
-  { name: 'hook_trust', status: 'manual', detail: 'run codex in a terminal, open /hooks, and review and approve any SomesToken hooks marked modified or untrusted' },
-  DESKTOP_STEP,
-];
 const CLAUDE_RELOAD_STEP = { name: 'claude_reload', status: 'manual', detail: 'restart Claude Code or start a fresh session after plugin install/update/enable; this is required when in-session plugin reload is unavailable' };
 const CLAUDE_INSTALL_STEPS = [
   { name: 'claude_marketplace_source', status: 'manual', detail: 'enter only the repository path at the marketplace source prompt; do not paste later commands' },
@@ -80,7 +76,7 @@ function summary(checks, mode, state) {
   result.total = checks.length;
   result.ok = result.fail === 0
     && (mode !== 'verify' || state === 'ready')
-    && (mode !== 'apply' || state === 'trust_required');
+    && (mode !== 'apply' || ['ready', 'trust_required', 'hook_enable_required'].includes(state));
   return result;
 }
 
@@ -208,7 +204,7 @@ function runCommand(command, args, root, env, marker) {
 function baseResult(fingerprint, checks, state, options = {}) {
   const host = options.host || 'codex';
   const manualSteps = options.manualSteps ?? checks.filter((entry) =>
-    entry.status !== 'pass' && MANUAL_STEPS.some((step) => step.name === entry.name));
+    entry.status !== 'pass' && (entry.name === 'hook_trust' || entry.name === DESKTOP_STEP.name));
   return {
     schema_version: SETUP_SCHEMA_VERSION,
     host,
@@ -453,6 +449,14 @@ export function runSetup(options = {}) {
   const checks = [];
   const inspected = inspectPackage(root);
   const finish = (state) => baseResult(inspected.fingerprint, checks, state, { mode });
+  const finishHookReview = () => {
+    const hookState = codexHookCheck(codexCommand, root, env, checks, inspected.fingerprint.plugin_version);
+    checks.push({ ...DESKTOP_STEP });
+    if (mode === 'check') return finish('ready');
+    // After a confirmed install, keep the manual-review outcome if Codex cannot list hooks.
+    if (mode === 'apply' && hookState === 'unavailable') return finish('trust_required');
+    return finish(hookState);
+  };
   checks.push(check(
     'repository_root',
     cwd === root ? 'pass' : 'fail',
@@ -471,9 +475,7 @@ export function runSetup(options = {}) {
     const installation = installedCodexPluginCheck(codexCommand, root, env, inspected.fingerprint.plugin_version);
     checks.push(check('installed_plugin_identity', installation.status, installation.detail));
     if (installation.state !== 'ready') return finish(installation.state);
-    const hookState = codexHookCheck(codexCommand, root, env, checks, inspected.fingerprint.plugin_version);
-    checks.push({ ...DESKTOP_STEP });
-    return finish(mode === 'check' ? installation.state : hookState);
+    return finishHookReview();
   }
 
   // Preserve compatibility registrations across the official installer's cache replacement.
@@ -541,8 +543,7 @@ export function runSetup(options = {}) {
       return finishAfterRollback('blocked', error);
     }
   }
-  checks.push(...MANUAL_STEPS.map((entry) => ({ ...entry })));
-  return finish('trust_required');
+  return finishHookReview();
 }
 
 export function parseSetupArgs(argv = []) {

@@ -27,7 +27,9 @@ If the result says `install_required` or `update_required`, install the local pa
 npm run setup -- --apply
 ```
 
-After adding the plugin, `--apply` checks that Codex lists `somestoken@somestoken-local` as installed and enabled at this checkout’s exact version. Only then does it ask you to review hooks. If setup exits with code 1 after adding the plugin, follow the reported installation or inventory step.
+After adding the plugin, `--apply` checks that Codex lists `somestoken@somestoken-local` as installed and enabled at this checkout’s exact version. If setup exits with code 1, follow the reported installation or inventory step.
+
+Once installation and any managed compatibility updates finish, `--apply` checks the hooks for this checkout. It exits with code 0 and reports `ready` if all 11 are trusted and enabled, `trust_required` if any need approval, or `hook_enable_required` if all are trusted but some are disabled.
 
 For `enable_required`, enable the plugin in Codex. Once the installed version matches the checkout, `--check` reports package state `ready` and lists hook approval separately under `hook_trust`. To verify both for this checkout, run
 
@@ -39,7 +41,7 @@ npm run setup -- --verify
 
 For `trust_required` or `hook_enable_required`, run `codex` in a terminal and enter `/hooks`. Review modified or untrusted SomesToken hooks and enable the ones you intend to use. Updates change the plugin fingerprint, and Codex Desktop can show **Hook failed** while approval is pending. [Codex Desktop tracking issue](https://github.com/openai/codex/issues/37362)
 
-Setup asks the running local Codex server for this checkout's hooks. If it cannot reach that server or confirm a complete inventory, `--verify` reports `unavailable`. Use the same menu for manual verification. A normal completed task followed by the diagnostics below verifies collection in the host you use.
+If the running local Codex server is unreachable or returns an incomplete hook list, `--apply` reports `trust_required` for manual review. Its `hook_trust` check reads `unavailable` and omits counts. In that case, `--verify` reports `unavailable` and exits with code 1. Use `/hooks` to check manually. A normal completed task followed by the diagnostics below verifies collection in the host you use.
 
 ## Claude Code
 
