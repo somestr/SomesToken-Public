@@ -642,7 +642,14 @@ export function formatSetup(result, json = false) {
   return lines.join('\n') + '\n';
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+const entry = process.argv[1];
+// Early Node 24 lacks import.meta.main. Exclude stdin and eval/print before comparing file paths.
+const isMain = import.meta.main ?? (
+  path.isAbsolute(entry ?? '')
+  && !process.execArgv.some(arg => ['-e', '-p', '-pe', '--eval', '--print'].includes(arg.split('=', 1)[0]))
+  && fs.existsSync(entry) && fs.realpathSync(entry) === fileURLToPath(import.meta.url)
+);
+if (isMain) {
   let args;
   try {
     args = parseSetupArgs(process.argv.slice(2));
