@@ -21,6 +21,8 @@ Inspect the repository and the current installation:
 npm run setup -- --check
 ```
 
+If Desktop and Terminal use different Codex executables, run `npm run doctor -- --codex-command "/path/to/codex"` to check the one you use. Pass the same `--codex-command` and path to setup when checking its installation and hook approvals.
+
 If the result says `install_required` or `update_required`, install the local package:
 
 ```sh

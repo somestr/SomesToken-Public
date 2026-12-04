@@ -2,6 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { parseArgs } from 'node:util';
 import { probeCodexCapabilities } from './lib/capabilities.mjs';
 import {
   packageArtifactName,
@@ -180,9 +181,24 @@ export function formatDoctor(result, json = false) {
   return `${lines.join('\n')}\n`;
 }
 
-if (import.meta.url === `file://${process.argv[1]}` || process.argv[1] === fileURLToPath(import.meta.url)) {
-  const json = process.argv.includes('--json');
-  const result = runDoctor();
-  process.stdout.write(formatDoctor(result, json));
-  process.exitCode = result.summary.ok ? 0 : 1;
+const entry = process.argv[1];
+const doctorPath = fileURLToPath(import.meta.url);
+if (entry === doctorPath || (entry && fs.existsSync(entry) && fs.realpathSync(entry) === doctorPath)) {
+  let options;
+  try {
+    options = parseArgs({ options: {
+      json: { type: 'boolean' },
+      'codex-command': { type: 'string', default: 'codex' },
+    } }).values;
+  } catch {
+    options = null;
+  }
+  if (!options?.['codex-command']) {
+    process.stderr.write('Usage: doctor [--json] [--codex-command <executable>]\n');
+    process.exitCode = 2;
+  } else {
+    const result = runDoctor(REPO_ROOT, { codexCommand: options['codex-command'] });
+    process.stdout.write(formatDoctor(result, options.json));
+    process.exitCode = result.summary.ok ? 0 : 1;
+  }
 }
