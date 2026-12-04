@@ -1,5 +1,7 @@
 import { spawn } from 'node:child_process';
+import { realpathSync, statSync } from 'node:fs';
 import { request } from 'node:http';
+import { homedir } from 'node:os';
 import path from 'node:path';
 import { Duplex, Transform } from 'node:stream';
 
@@ -187,6 +189,10 @@ function observeHooks(command, version, cwd) {
 
           const { codexHome } = message.result;
           if (typeof codexHome !== 'string' || !path.isAbsolute(codexHome) || codexHome.includes('\0')) return finish();
+          // A proxy can reach a different profile. Resolve aliases in the filesystem before accepting its inventory.
+          const selectedHome = process.env.CODEX_HOME || path.join(homedir(), '.codex');
+          if (!statSync(selectedHome).isDirectory()
+              || realpathSync.native(selectedHome) !== realpathSync.native(codexHome)) return finish();
           sourcePath = path.join(codexHome, 'plugins', 'cache', MARKETPLACE_NAME, PLUGIN_NAME, version, 'hooks', 'codex-hooks.json');
           expectedId = 2;
           send({ method: 'initialized', params: {} });

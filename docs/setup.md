@@ -41,7 +41,7 @@ npm run setup -- --verify
 
 For `trust_required` or `hook_enable_required`, run `codex` in a terminal and enter `/hooks`. Review modified or untrusted SomesToken hooks and enable the ones you intend to use. Updates change the plugin fingerprint, and Codex Desktop can show **Hook failed** while approval is pending. [Codex Desktop tracking issue](https://github.com/openai/codex/issues/37362)
 
-If the running local Codex server is unreachable or returns an incomplete hook list, `--apply` reports `trust_required` for manual review. Its `hook_trust` check reads `unavailable` and omits counts. In that case, `--verify` reports `unavailable` and exits with code 1. Use `/hooks` to check manually. A normal completed task followed by the diagnostics below verifies collection in the host you use.
+If the running local Codex server uses a different Codex home, is unreachable, or returns an incomplete hook list, `--apply` reports `trust_required` for manual review. Its `hook_trust` check reads `unavailable` and omits counts. In that case, `--verify` reports `unavailable` and exits with code 1. Use `/hooks` to check manually. A normal completed task followed by the diagnostics below verifies collection in the host you use.
 
 ## Claude Code
 
