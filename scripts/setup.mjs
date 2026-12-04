@@ -293,17 +293,24 @@ function codexHookCheck(command, root, env, checks, expectedVersion) {
   const result = spawnSync(process.execPath, [helper, command, expectedVersion], {
     cwd: root, env, shell: false, encoding: 'utf8', timeout: 5_000, maxBuffer: HOOK_STATUS_OUTPUT_LIMIT,
   });
-  let counts;
+  let inventory;
   try {
     if (result.error || result.status !== 0) throw new Error('hook inventory unavailable');
-    counts = JSON.parse(result.stdout);
-    if (counts?.total !== HOOK_EVENTS.length || ![counts.trusted, counts.disabled].every((n) =>
-      Number.isInteger(n) && n >= 0 && n <= counts.total)) throw new Error('invalid hook inventory');
+    inventory = JSON.parse(result.stdout);
+    if (inventory?.reason === 'profile_mismatch') {
+      const detail = 'Hook approval is unavailable because the running Codex server uses a different profile. '
+        + 'Connect to the server for the selected CODEX_HOME and rerun setup. '
+        + 'For manual review, run codex in a terminal with that profile and open /hooks.';
+      checks.push({ ...check('hook_trust', 'unavailable', detail), reason: inventory.reason });
+      return 'unavailable';
+    }
+    if (inventory?.total !== HOOK_EVENTS.length || ![inventory.trusted, inventory.disabled].every((n) =>
+      Number.isInteger(n) && n >= 0 && n <= inventory.total)) throw new Error('invalid hook inventory');
   } catch {
     checks.push(check('hook_trust', 'unavailable', 'Codex could not verify hook approval. Run codex in a terminal and open /hooks to review SomesToken.'));
     return 'unavailable';
   }
-  const { total, trusted, disabled } = counts;
+  const { total, trusted, disabled } = inventory;
   const pending = total - trusted;
   const detail = [];
   if (pending) detail.push(`${pending} modified or untrusted`);

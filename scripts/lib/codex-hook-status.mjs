@@ -191,8 +191,10 @@ function observeHooks(command, version, cwd) {
           if (typeof codexHome !== 'string' || !path.isAbsolute(codexHome) || codexHome.includes('\0')) return finish();
           // A proxy can reach a different profile. Resolve aliases in the filesystem before accepting its inventory.
           const selectedHome = process.env.CODEX_HOME || path.join(homedir(), '.codex');
-          if (!statSync(selectedHome).isDirectory()
-              || realpathSync.native(selectedHome) !== realpathSync.native(codexHome)) return finish();
+          if (!statSync(selectedHome).isDirectory() || !statSync(codexHome).isDirectory()) return finish();
+          if (realpathSync.native(selectedHome) !== realpathSync.native(codexHome)) {
+            return finish({ reason: 'profile_mismatch' });
+          }
           sourcePath = path.join(codexHome, 'plugins', 'cache', MARKETPLACE_NAME, PLUGIN_NAME, version, 'hooks', 'codex-hooks.json');
           expectedId = 2;
           send({ method: 'initialized', params: {} });
