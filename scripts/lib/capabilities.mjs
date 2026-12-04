@@ -11,7 +11,7 @@ export const SUPPORTED_REASONING_PROFILES = Object.freeze([
   'ultra',
 ]);
 
-const SAFE_VERSION_TEXT = /^[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}$/;
+const CODEX_CLI_VERSION = /(?:^|\s)codex-cli\s+((\d{1,3})\.(\d{1,3})\.(\d{1,3})(?:-alpha\.\d{1,3}\.\d{1,3})?)(?:\s|$)/;
 const SAFE_MODEL = /^[A-Za-z0-9._:-]{1,80}$/;
 const SAFE_SOURCE = new Set(['cli', 'hook', 'turn_context']);
 const SAFE_SECRET = /(?:^|[-_])(sk|rk|ghp|github_pat|xox[baprs]|AIza)[-_]/i;
@@ -42,11 +42,10 @@ export function parseCodexVersion(text) {
   if (typeof text !== 'string') return null;
   const normalized = text.trim();
   if (normalized.length === 0 || normalized.length > 64 || /[\u0000-\u001f\u007f/\\]/.test(normalized)) return null;
-  const match = normalized.match(/(?:^|\s)codex-cli\s+([0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3})(?:\s|$)/);
-  const raw = match?.[1];
-  if (!raw || !SAFE_VERSION_TEXT.test(raw)) return null;
-  const [major, minor, patch] = raw.split('.').map(Number);
-  return { major, minor, patch, raw };
+  const match = normalized.match(CODEX_CLI_VERSION);
+  if (!match) return null;
+  const [, raw, major, minor, patch] = match;
+  return { major: Number(major), minor: Number(minor), patch: Number(patch), raw };
 }
 
 export function normalizeCapability({ version, model, reasoningEffort, source = 'cli' } = {}) {
@@ -63,15 +62,6 @@ export function normalizeCapability({ version, model, reasoningEffort, source = 
   return result;
 }
 
-function observedVersionOnly(version) {
-  const result = capabilityBase('cli');
-  if (version?.raw) {
-    result.codex_version = version.raw;
-    result.status = 'partial';
-  }
-  return result;
-}
-
 export function probeCodexCapabilities(command = 'codex', root = process.cwd(), env = process.env) {
   const result = spawnSync(command, ['--version'], {
     cwd: root,
@@ -82,7 +72,10 @@ export function probeCodexCapabilities(command = 'codex', root = process.cwd(), 
     maxBuffer: OUTPUT_LIMIT,
   });
   if (result.error?.code === 'ENOENT') return capabilityBase('cli');
-  if (result.status !== 0) return { ...capabilityBase('cli'), status: 'partial' };
-  const version = parseCodexVersion(String(result.stdout ?? '').slice(0, OUTPUT_LIMIT));
-  return observedVersionOnly(version);
+  const capability = { ...capabilityBase('cli'), status: 'partial' };
+  if (!result.error && result.status === 0) {
+    const version = parseCodexVersion(result.stdout);
+    if (version) capability.codex_version = version.raw;
+  }
+  return capability;
 }
