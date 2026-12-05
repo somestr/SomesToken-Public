@@ -45,7 +45,7 @@ export const REPORT_TOOL = Object.freeze({
       mode: {
         type: 'string',
         enum: SOMESTOKEN_REPORT_MODES,
-        description: 'task uses trusted caller metadata; current-turn usage is provisional; unflushed data unavailable. diagnostics: collector health, overhead and passive evidence, never process liveness or active-task identity. tasks: bounded history and omission counts. Other modes show local history.',
+        description: 'task uses trusted caller metadata; current-turn usage is provisional; unflushed data unavailable. diagnostics: collector health, overhead and passive evidence, never process liveness or active-task identity. tasks: bounded history and omission counts.',
       },
       last: {
         type: 'integer',
@@ -58,11 +58,15 @@ export const REPORT_TOOL = Object.freeze({
         pattern: '^[a-f0-9]{20}$',
         description: 'Key from tasks for host-scoped task/task-forecast history only; never active-task identity or current-turn usage.',
       },
+      totals_only: {
+        type: 'boolean',
+        description: 'tasks: set true for total/main/subagent tokens per recent task. Use last for the count; omit for detail.',
+      },
       hosts: {
         type: 'string',
         enum: ['current', 'all'],
         default: 'current',
-        description: 'tasks/daily/consumption/summary only: all adds the other host\'s retained tasks, daily rows, quota windows/forecasts. Rows keep host; never selects a current task.',
+        description: 'tasks/daily/consumption/summary: all includes both hosts. Rows keep host; never selects a current task.',
       },
     },
     required: ['mode'],

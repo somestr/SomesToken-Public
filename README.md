@@ -101,7 +101,10 @@ From a terminal in the SomesToken folder:
 node plugins/somestoken/bin/report.mjs --diagnostics --json
 node plugins/somestoken/bin/report.mjs --summary
 node plugins/somestoken/bin/console.mjs --view=tasks
+node plugins/somestoken/bin/console.mjs --view=tasks --last=2 --totals-only --json
 ```
+
+For recent task totals, the reporting tool accepts `mode: "tasks"`, `last: 2` and `totals_only: true`. Each row shows recorded total, main-agent and subagent tokens with its coverage. A zero is measured and `null` means the count is unknown. Use the row’s `task_key` in the same host’s `task` report for model and source details.
 
 ## Privacy
 

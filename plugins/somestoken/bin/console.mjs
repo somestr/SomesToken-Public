@@ -36,6 +36,7 @@ const args = process.argv.slice(2);
 const uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
 const viewArg = args.find((value) => value.startsWith('--view='));
 const json = args.includes('--json');
+const totalsOnly = args.includes('--totals-only');
 const forecast = viewArg === '--view=task-forecast';
 const completedWork=args.includes('--completed-work');
 function invalid(message) {
@@ -46,7 +47,7 @@ async function writeTaskOutput(text) {
   // An explicit exit can truncate large JSON reports when stdout is a pipe.
   await new Promise((resolve,reject)=>process.stdout.write(`${text}\n`,error=>error?reject(error):resolve()));
 }
-const duplicate = ['--task-id=', '--turn-id=', '--host=', '--view=', '--last=', '--follow=', '--current', '--completed-work', '--json']
+const duplicate = ['--task-id=', '--turn-id=', '--host=', '--view=', '--last=', '--follow=', '--current', '--completed-work', '--json', '--totals-only']
   .some(prefix => args.filter(value => prefix.endsWith('=') ? value.startsWith(prefix) : value === prefix).length > 1);
 if (duplicate) invalid(args.some(value => value.startsWith('--task-id=')) ? 'Invalid task report arguments' : 'SomesToken console · invalid bounded view');
 if (forecast && !args.some(value => value.startsWith('--task-id='))) invalid('SomesToken console · task-forecast requires --task-id=<UUID>');
@@ -79,7 +80,7 @@ if(args.some(a=>a.startsWith('--task-id='))){
 }
 
 if (args.length === 1 && args[0] === '--help') {
-  process.stdout.write(`SomesToken console · views=${Object.keys(CONSOLE_VIEW_MODES).join(',')} · options=--view=<view> --last=1..100 --follow=0..10 --json\nFollow takes 0..10 samples, one per second. Usage counts tokens; quota is shared account capacity.\nTask report: --task-id=<UUID> [--host=codex|claude] [--current | --turn-id=<UUID> | --completed-work] --json\nTask forecast: --task-id=<UUID> --view=task-forecast [--host=codex|claude] [--json]\n`);
+  process.stdout.write(`SomesToken console · views=${Object.keys(CONSOLE_VIEW_MODES).join(',')} · options=--view=<view> --last=1..100 --follow=0..10 --json\nFollow takes 0..10 samples, one per second. Usage counts tokens; quota is shared account capacity.\nTask report: --task-id=<UUID> [--host=codex|claude] [--current | --turn-id=<UUID> | --completed-work] --json\nTask forecast: --task-id=<UUID> --view=task-forecast [--host=codex|claude] [--json]\nTask totals: --view=tasks [--last=1..100] --totals-only [--json]\n`);
   process.exit(0);
 }
 const lastArg = args.find((value) => value.startsWith('--last='));
@@ -91,7 +92,8 @@ const follow = followArg ? Number(followArg.slice('--follow='.length)) : 0;
 
 if (!mode || !SOMESTOKEN_REPORT_MODES.includes(mode) || !Number.isSafeInteger(last) || last < 1 || last > 100
   || !Number.isSafeInteger(follow) || follow < 0 || follow > 10
-  || args.some((value) => !value.startsWith('--view=') && !value.startsWith('--last=') && !value.startsWith('--follow=') && value !== '--json')) {
+  || (totalsOnly && view !== 'tasks')
+  || args.some((value) => !value.startsWith('--view=') && !value.startsWith('--last=') && !value.startsWith('--follow=') && !['--json', '--totals-only'].includes(value))) {
   process.stderr.write('SomesToken console · invalid bounded view · Next: use --help for supported options.\n');
   process.exit(2);
 }
@@ -100,7 +102,8 @@ function read() {
   const root=configuredCodexLedgerRoot(process.env);
   // A terminal has no PLUGIN_DATA; use the data folder the Codex hook recorded.
   const data=isHostOwnedAbsolutePath(process.env.PLUGIN_DATA)?null:recordedPluginData(process.env,'codex');
-  return readSomesTokenReport({...process.env,...(root?{SOMESTOKEN_CODEX_SESSION_ROOT:root}:{}),...(data?{PLUGIN_DATA:data}:{})}, { mode, last: view === 'current' ? 1 : last }, { publicOnly: true,expectedHost:'codex',workspaceAllHosts:true });
+  const request = { mode, last: view === 'current' ? 1 : last, ...(totalsOnly ? { totals_only: true } : {}) };
+  return readSomesTokenReport({...process.env,...(root?{SOMESTOKEN_CODEX_SESSION_ROOT:root}:{}),...(data?{PLUGIN_DATA:data}:{})}, request, { publicOnly: true,expectedHost:'codex',workspaceAllHosts:true });
 }
 
 function countValue(value) {
@@ -111,12 +114,15 @@ function observedLabel(value) {
   return typeof value === 'string' && value !== 'unknown' && /^[A-Za-z0-9][A-Za-z0-9._:+-]{0,79}$/.test(value) ? value : 'unavailable';
 }
 
+function observedTime(value) {
+  return Number.isSafeInteger(value) && value > 0 && value <= 8640000000000000
+    ? new Date(value).toISOString() : 'unavailable';
+}
+
 function snapshotLine(body) {
   const freshness = ['fresh','stale','clock_anomaly','unavailable'].includes(body.source_freshness)
     ? body.source_freshness : body.stale === true ? 'stale' : body.stale === false ? 'fresh' : 'unavailable';
-  const observedAt = Number.isSafeInteger(body.observed_at) && body.observed_at > 0 && body.observed_at <= 8640000000000000
-    ? new Date(body.observed_at).toISOString() : 'unavailable';
-  return `Global snapshot · freshness=${humanLabel(freshness)} · observed at=${observedAt}`;
+  return `Global snapshot · freshness=${humanLabel(freshness)} · observed at=${observedTime(body.observed_at)}`;
 }
 
 function quotaWindow(window) {
@@ -125,17 +131,28 @@ function quotaWindow(window) {
   return `${humanLabel(window?.window_id)}: ${used}`;
 }
 
-function compactTasks(report) {
+function compactTasks(report, totalsOnly = false) {
   const body = report.report ?? {};
   const tasks = (body.tasks ?? []).slice(0,20);
   const total = report.status==='unavailable'?'unavailable':countValue(body.total_tasks);
   const omitted = typeof total === 'number' ? Math.max(0,total-tasks.length) : 'unavailable';
   const lines = [`SomesToken tasks · ${report.status ?? 'unavailable'} · shown=${report.status==='unavailable'?'unavailable':tasks.length} · total=${total} · omitted=${omitted} · sort=${humanLabel(body.sort_basis)}`, snapshotLine(body)];
   for (const task of tasks) {
+    const identity = `${task.label ?? 'Task'} · host=${observedLabel(task.host)}`;
+    const model = observedLabel(task.current_model);
+    const effort = observedLabel(task.current_effort);
+    const coverage = humanLabel(task.coverage_status);
+    if (totalsOnly) {
+      const gaps = Array.isArray(task.coverage_gaps) && task.coverage_gaps.length
+        ? ` (${task.coverage_gaps.map(humanLabel).join(', ')})` : '';
+      lines.push(`${identity} · total tokens=${countValue(task.total_tokens)} · main=${countValue(task.main_tokens)} · subagent=${countValue(task.subagent_tokens)}`
+        + ` · observed=${model}/${effort} · coverage=${coverage}${gaps} · at=${observedTime(task.last_observed_at)} · key=${task.task_key}`);
+      continue;
+    }
     const activity = task.recent_activity ?? {};
     const rate = ['observed','quiet','partial'].includes(activity.status) && typeof activity.total_tokens_per_hour === 'number' && Number.isFinite(activity.total_tokens_per_hour) && activity.total_tokens_per_hour >= 0
       ? `${Math.round(activity.total_tokens_per_hour)} recorded tokens/h${activity.status === 'partial' ? ' (partial)' : ''}` : observedLabel(activity.status);
-    lines.push(`${task.label ?? 'Task'} · host=${observedLabel(task.host)} · observed model=${observedLabel(task.current_model)} · observed effort=${observedLabel(task.current_effort)} · coverage=${humanLabel(task.coverage_status)}`);
+    lines.push(`${identity} · observed model=${model} · observed effort=${effort} · coverage=${coverage}`);
     lines.push(`  recorded tokens: total=${countValue(task.usage?.total_tokens)} · main=${countValue(task.main_usage?.total_tokens)} · subagent=${countValue(task.subagent_usage?.total_tokens)} · unfinished observed=${countValue(task.unfinished_observed_usage?.total_tokens)} · activity=${rate}`);
     const observation = task.host_observation;
     if (observation?.quota_windows?.length) {
@@ -147,7 +164,7 @@ function compactTasks(report) {
     }).join(' · ')}`);
   }
   if(tasks.some(task=>task.coverage_status!=='exact'))lines.push(`Next: ${diagnosticAction('review_coverage')}`);
-  lines.push('Account quota · shared; task attribution unavailable');
+  if (!totalsOnly) lines.push('Account quota · shared; task attribution unavailable');
   return lines.join('\n');
 }
 
@@ -236,7 +253,7 @@ function compact(report) {
   const status = report.status ?? 'unavailable';
   const body = report.report ?? {};
   if (mode === 'summary') return compactSummary(report);
-  if (mode === 'tasks') return compactTasks(report);
+  if (mode === 'tasks') return compactTasks(report, totalsOnly);
   if (mode === 'consumption') return compactConsumption(report);
   if (mode === 'daily') return compactDaily(report);
   if (view === 'diagnostics') return formatTelemetryDiagnostics(body);

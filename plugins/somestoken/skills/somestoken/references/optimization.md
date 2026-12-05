@@ -290,11 +290,16 @@ For Claude Code users, install SomesToken as a Claude plugin so its `SessionStar
 
 Claude transcript usage is normalized from provider fields: uncached input plus cache-read input becomes `input_tokens`, `cache_read_input_tokens` becomes `cached_input_tokens`, and `output_tokens` remains `output_tokens`. `cache_write_input_tokens` is retained as a separate observed component and is not folded into `total_tokens` without an active versioned pricing contract. Claude Code does not expose a separate reasoning-output counter in the hook transcript contract, so `reasoning_output_tokens` remains a non-measured zero for Claude receipts; do not describe it as observed reasoning usage.
 
-Prefer the installed SomesToken Local Reporting MCP tool `get_somestoken_report`. In Claude Code its registered name is scoped by the plugin and server, for example `mcp__plugin_somestoken_somestoken-local-reporting__get_somestoken_report`; use the exact name shown by the host. Call it directly, using only these fixed inputs:
+Use the installed `get_somestoken_report` tool under the name shown by the host. Read its input schema once for the available modes and fields. For total, main-agent and subagent tokens per recent task, use the requested `last` count (1–100). The last two tasks use these arguments.
+
+```json
+{"mode":"tasks","last":2,"totals_only":true}
+```
+
+If the loaded schema lacks `totals_only`, omit that field and read the same totals from the detailed task rows. Also omit it for requests about input, output, cache or per-model detail. Task lists use the current host by default. Add `"hosts":"all"` when the user requests both hosts. Keep measured zero and unknown counts distinct.
 
 ```text
 mode: last | task | tasks | daily | consumption | task-forecast | usage | profiles | fast | quality | health | efficiency | loops | plans | plan-comparison | quota | credits | limits | limit-recovery | capabilities | provenance | recommendations | workflow | session-summary | trends | compare | acceptance | experiments | experiment | optimization | measured-reduction | manual-gates | goal-hygiene | shadow-policy | calibration | diagnostics | summary
-last: 1...100
 ```
 
 Use `summary` for one overview (newest receipt, ten most recent tasks, consumption and
