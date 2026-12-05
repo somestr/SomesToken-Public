@@ -10,7 +10,7 @@ const DIGEST=/^[a-f0-9]{64}$/,COUNT=n=>Number.isSafeInteger(n)&&n>=0;
 const STATES=['starting','capturing','healthy','idle','degraded','stopped'];
 const hash=value=>createHash('sha256').update(value).digest('hex');
 const identity=({host,session_id}={})=>{const key=HOSTS.includes(host)&&hashOpaqueHostIdentifier(session_id,host);return key?`${host}:${key}`:null;};
-export const DEVELOPMENT_CONTEXT='SomesToken development check is required for this project at every new or resumed task. Select and read relevant skills and supporting references before implementation. Use optimization.mjs lifecycle status to obtain this task generation, then lifecycle skills --stage selected --generation N --evidence FILE; after applying them, record --stage applied with source, application and verification files. Run lifecycle check before completion. Old generations do not satisfy this check. File-backed self-attestation is not proof of skill effectiveness. Keep the task deliverable first; no routine usage report.';
+export const DEVELOPMENT_CONTEXT="SomesToken development check is required on start/resume. Before edits, select and read relevant skills and references. Get this task's generation N via optimization.mjs lifecycle status. Run lifecycle skills --stage selected --generation N --evidence FILE. After use, repeat with --stage applied and source, application and verification files. Finish with lifecycle check. Files record self-reported use only. Deliver first. Report usage only on request.";
 
 function collection(value={}) {
  value=value&&typeof value==='object'?value:{};
