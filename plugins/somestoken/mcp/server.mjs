@@ -45,14 +45,13 @@ export const REPORT_TOOL = Object.freeze({
       mode: {
         type: 'string',
         enum: SOMESTOKEN_REPORT_MODES,
-        description: 'task uses trusted caller metadata; current-turn usage is separate, provisional; unflushed data unavailable. diagnostics: collector health, local overhead and passive evidence, never process liveness or active-task identity. tasks includes bounded history and omission counts. Other modes are local history, not active identity.',
+        description: 'task uses trusted caller metadata; current-turn usage is provisional; unflushed data unavailable. diagnostics: collector health, overhead and passive evidence, never process liveness or active-task identity. tasks: bounded history and omission counts. Other modes show local history.',
       },
       last: {
         type: 'integer',
         minimum: 1,
         maximum: 100,
-        default: 1,
-        description: 'Maximum newest completed turns.',
+        description: 'Newest tasks (default 100) or completed turns (default 1).',
       },
       task_key: {
         type: 'string',

@@ -86,7 +86,7 @@ const lastArg = args.find((value) => value.startsWith('--last='));
 const followArg = args.find((value) => value.startsWith('--follow='));
 const view = viewArg ? viewArg.slice('--view='.length) : 'session';
 const mode = CONSOLE_VIEW_MODES[view];
-const last = lastArg ? Number(lastArg.slice('--last='.length)) : 1;
+const last = lastArg ? Number(lastArg.slice('--last='.length)) : view === 'tasks' ? 100 : 1;
 const follow = followArg ? Number(followArg.slice('--follow='.length)) : 0;
 
 if (!mode || !SOMESTOKEN_REPORT_MODES.includes(mode) || !Number.isSafeInteger(last) || last < 1 || last > 100
@@ -100,12 +100,7 @@ function read() {
   const root=configuredCodexLedgerRoot(process.env);
   // A terminal has no PLUGIN_DATA; use the data folder the Codex hook recorded.
   const data=isHostOwnedAbsolutePath(process.env.PLUGIN_DATA)?null:recordedPluginData(process.env,'codex');
-  const report=readSomesTokenReport({...process.env,...(root?{SOMESTOKEN_CODEX_SESSION_ROOT:root}:{}),...(data?{PLUGIN_DATA:data}:{})}, { mode, last }, { publicOnly: true,expectedHost:'codex',workspaceAllHosts:true });
-  // current: the most recently active task (tasks are sorted by last activity).
-  const body=report.report;
-  if(view!=='current'||!Array.isArray(body?.tasks))return report;
-  const total=Number.isSafeInteger(body.total_tasks)?body.total_tasks:body.tasks.length;
-  return {...report,report:{...body,tasks:body.tasks.slice(0,1),returned_tasks:Math.min(1,total),omitted_tasks:Math.max(0,total-1),truncated:total>1}};
+  return readSomesTokenReport({...process.env,...(root?{SOMESTOKEN_CODEX_SESSION_ROOT:root}:{}),...(data?{PLUGIN_DATA:data}:{})}, { mode, last: view === 'current' ? 1 : last }, { publicOnly: true,expectedHost:'codex',workspaceAllHosts:true });
 }
 
 function countValue(value) {

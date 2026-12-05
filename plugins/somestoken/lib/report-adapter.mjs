@@ -495,12 +495,9 @@ export function readSomesTokenReport(env, request, options = {}) {
     // One requested overview, each part exactly as its own view reports it.
     const sections={};
     for(const mode of ['last','tasks','consumption','diagnostics']){
-      const part=readSomesTokenReport(env,{mode},options);
+      const part=readSomesTokenReport(env,mode==='tasks'?{mode,last:10}:{mode},options);
       sections[mode]={status:part.status,source:part.source,report:part.report,...(mode==='last'?{telemetry_preflight:part.telemetry_preflight}:{})};
     }
-    const listed=sections.tasks.report;
-    if(Array.isArray(listed?.tasks)&&listed.tasks.length>10)
-      sections.tasks.report={...listed,tasks:listed.tasks.slice(0,10),returned_tasks:10,omitted_tasks:Math.max(0,(listed.total_tasks??listed.tasks.length)-10),truncated:true};
     const parts=Object.values(sections);
     const status=parts.every(p=>p.status==='exact')?'exact':parts.every(p=>p.status==='unavailable')?'unavailable':'partial';
     const preflight=sections.last.telemetry_preflight;delete sections.last.telemetry_preflight;
@@ -532,11 +529,12 @@ export function readSomesTokenReport(env, request, options = {}) {
       const ordered=[...report.tasks].sort((a,b)=>
         (Number.isSafeInteger(b.last_observed_at)?b.last_observed_at:0)-(Number.isSafeInteger(a.last_observed_at)?a.last_observed_at:0)
         || String(a.task_key).localeCompare(String(b.task_key)));
-      report={...report,daily:undefined,total_tasks:ordered.length,returned_tasks:Math.min(ordered.length,100),
-        omitted_tasks:Math.max(0,ordered.length-100),truncated:ordered.length>100,sort_basis:'last_observed_at_desc',
+      const selected=ordered.slice(0,request.last??100);
+      report={...report,daily:undefined,total_tasks:ordered.length,returned_tasks:selected.length,
+        omitted_tasks:ordered.length-selected.length,truncated:selected.length<ordered.length,sort_basis:'last_observed_at_desc',
         // Keep browsing inexpensive. Per-source histories and per-model rate
         // diagnostics belong to the explicitly selected task, not every row.
-        tasks:ordered.slice(0,100).map(({sources,profile_history,profile_transitions,forecast_revisions,forecast_original,...t})=>({
+        tasks:selected.map(({sources,profile_history,profile_transitions,forecast_revisions,forecast_original,...t})=>({
           ...t,
           ...(Array.isArray(t.models)?{models:t.models.map(model=>{
             if(!model||typeof model!=='object'||Array.isArray(model))return model;
