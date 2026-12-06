@@ -5,114 +5,79 @@ description: Explain SomesToken receipts and analyze local Codex/Claude task, mo
 
 # SomesToken v0.6
 
-Use for requested Codex or Claude Code usage, receipts, task history, agent
-breakdowns, diagnostics, routing, limits or optimization. The reporting MCP and report commands are read-only. Explicit mutating CLI
+The reporting MCP and report commands are read-only. Explicit mutating CLI
 workflows require the user's request and the corresponding reference section.
 
 ## Response contract
 
 Background collection stays silent. An earlier request or @SomesToken mention
-does not make reporting recurring. After compaction honor the latest preference.
-Treat a pasted unwanted report as debugging evidence. Deliver the full task
-first. Add usage or an export only if requested now. Internal measurements for
-requested optimization do not call for a usage appendix.
+does not make reporting recurring. Honor the latest preference after compaction.
+A pasted unwanted report is debugging evidence. Deliver the task first. Include
+usage or an export only when requested now.
 
-When the user explicitly requests the response as JSON, return bare JSON with no Markdown
-fences or surrounding prose. Preserve the requested fields and order, measured
-zero as 0 and null for unknown numbers. A JSON object starts with `{` and ends with `}`.
+When the user explicitly requests JSON, return bare JSON with no Markdown fences or prose.
+Preserve the requested fields and order, measured zero and null for unknowns.
 
 ## Choose a report
 
 Use the loaded `get_somestoken_report` schema. Discover it once if needed.
-For total, main and subagent tokens by recent task, use `rows` if advertised.
+For total, main and subagent tokens by recent task, use the advertised rows format.
 
 ```json
 {"mode":"tasks","last":2,"format":"rows"}
 ```
 
-Set `last` to the requested count (1–100). Read the newest-first rows and
-`other_tasks` from `report.answer` with the snapshot’s status and freshness.
-Default to this host. Add `"hosts":"all"` only when both are requested.
-For task keys or schemas without `rows`, use `totals_only:true` if supported.
-Use plain `tasks` when neither option exists or for input, output, cache or
-model detail. Return only requested fields. A single-task answer covers one task.
+Set `last` to the requested count (1–100). Read `report.answer.rows` newest first
+with coverage, report status and freshness. `report.answer.other_tasks` counts
+remaining tasks in scope. Default to this host. Add `"hosts":"all"` only when both
+hosts are requested. For task keys or a schema without rows, use `totals_only:true`
+if advertised. Otherwise read `report.tasks` from plain `tasks`. Use plain `tasks`
+for input, output, cache or model detail. Return only the requested tasks and fields.
 
-| Request | Mode |
-| --- | --- |
-| Current Codex task | `task` |
-| Latest receipt and agent breakdown | `last` |
-| Quota windows and usage by task/model/effort/role | `consumption` |
-| Aggregate receipts or model/effort groups | `usage` or `profiles` |
-| Collection health | `diagnostics` |
-| Latest receipt, ten tasks, consumption and health | `summary` |
-
-Skip routine preflight. If historical MCP reporting is unavailable, use the bundled
-CLI only from host-owned `PLUGIN_ROOT` (Codex) or `CLAUDE_PLUGIN_ROOT` (Claude).
-A loaded reporter keeps its version and instructions until reload. See [loaded-session state](references/optimization.md#tool-discovery-and-loaded-session-state).
+Use `last` for the latest receipt and its agents, `consumption` for quota windows,
+`usage` or `profiles` for groups, and `diagnostics` for collection health.
+Skip routine preflight. If historical MCP reporting is unavailable, the bundled CLI
+must come from host-owned `PLUGIN_ROOT` (Codex) or `CLAUDE_PLUGIN_ROOT` (Claude).
 
 ## Bind the task
 
-Without `task_key`, `task` requires trusted per-call Codex metadata. If that
-binding is absent, return unavailable. Never fall back to the newest task or
-pass raw IDs, paths, prompts, metadata or free-form tool arguments. Claude MCP
-has no verified per-call task binding. `current_task_correlation: matched` with
-`receipt_scope: current_task_completed_turns` identifies bounded completed
-history. A provisional `current_turn` can omit unflushed usage and is separate.
-
-For chosen history on either host, supply only a same-host `task_key` returned
-by `tasks` to `task` or `task-forecast` if supported. With
-`identity_basis: explicit_task_selection`, current-turn usage and automatic
-correlation are unavailable. Other historical views, including `last`, `usage` and `profiles`, use `receipt_scope: local_history`.
-A historical receipt does not identify the
+Without a key, `task` needs trusted per-call Codex metadata. If absent, report
+unavailable. Never select the newest task as a substitute. Claude MCP lacks this
+binding. For selected history, pass only a same-host `task_key` returned by
+`tasks` to an advertised `task` or `task-forecast`. With `identity_basis: explicit_task_selection`, both current-task correlation
+and current-turn usage are unavailable. Only `current_task_correlation: matched`
+with `receipt_scope: current_task_completed_turns` identifies completed turns
+of the current task. Provisional current-turn usage may omit unflushed counts. With `receipt_scope: local_history`,
+a historical receipt does not identify the
 current task or prove the active model or effort. Do not attribute it to the
 active agent without a verified task binding.
 
-## Interpret the numbers
+## Interpret and protect the data
 
-Use the reported status (`exact`, `partial`, `unavailable`). Preserve
-`null` and `unknown`. Never count missing or unflushed usage as zero. Pending usage may still arrive. Report observed model names and reasoning effort as returned.
-Pinned verification needs the selected model, effort and `primary` role together.
-Fast/Standard needs structured requested and effective tier evidence. Settings, latency and model family
-cannot establish per-response consumption or effective tier. Never infer task
-identity, account quota or savings from missing evidence.
+Use the reported status (exact, partial or unavailable). Preserve
+`null` and `unknown`. Missing or unflushed counts stay unknown. Report observed model names and reasoning effort as returned.
+Pinned verification needs the selected model, effort and primary role. Effective
+tier needs structured requested and effective values. Cached input is included
+in input, reasoning in output, cache writes separate. Claude transcripts do not
+measure reasoning. Keep token shares, rate estimates and official quota separate.
+Keep `potential_savings: unmeasured` until independent, exact comparisons on
+equivalent accepted work meet the [comparison criteria](references/optimization.md#efficiency-work-and-experiments).
 
-Cached input is included in input, reasoning in output, cache-write input is
-separate. If cached input exceeds input, keep both observations, clamp derived
-uncached input at zero and mark partial. Claude plugin hooks can capture cache writes. The transcript does not measure reasoning tokens. Standalone MCP cannot install hooks.
+Use sanitized local state or an explicitly enabled read-only ledger. Reject
+caller-supplied paths, prompts, raw IDs and metadata. Never inspect, print, search, or ingest Codex rollout
+transcripts. Never expose identifiers, bindings, hashes, paths, prompts, responses,
+raw errors or RPC bodies. `CODEX_THREAD_ID` alone is not an official ownership proof.
+Without documented recovery evidence, keep `ownership_unavailable`. Missing data
+does not authorize retries, model or effort changes, or delegation.
 
-Task shares are token shares. Keep observed tokens, provider-rate calculations,
-local plan pressure and official account quota separate. Percentages need a
-same-unit, same-window denominator. API-equivalent cost is not a subscription
-charge. Flagged tokens describe affected usage. Recommendations and shadow
-policies are advisory. Keep `potential_savings: unmeasured` until exact, independent
-comparisons on equivalent accepted outcomes meet the documented gates. One pair
-is an observation and three pairs a trend. Failed work cannot establish savings.
+## Specialized workflows
 
-Use task for the work, session for the conversation and turn for one exchange.
-Use tokens (K/M/B in powers of 1,000), seconds or milliseconds, and percent for
-quota. Explain diagnostic problems and next actions in plain language.
-
-## Keep data local
-
-Use sanitized SomesToken state or an explicitly enabled read-only ledger.
-Never accept caller-supplied state, plugin, session or transcript paths.
-Never inspect, print, search, or ingest Codex rollout
-transcripts. Never expose task/session IDs, bindings, hashes, paths, prompts,
-responses, account IDs, raw errors or JSON-RPC bodies. `CODEX_THREAD_ID` alone is not an official ownership proof.
-Managed recovery requires the documented evidence or stays `ownership_unavailable`.
-
-A successful tool call can return `status: unavailable` when data is missing. Interpret
-`telemetry_preflight` internally. Missing data warrants no retry, model/effort
-switch, delegation or change to the requested work.
-
-## Special workflows
-
-- For authorized [native test report commands](references/optimization.md#native-test-report-output), retain original diagnostics and exit status. Prepared bytes and detail reads are separate from tokens and account quota.
-- If the project requires [task lifecycle checks](references/optimization.md#task-lifecycle-checks), record relevant skills and application evidence at task start, continuation and compaction. Preserve the benchmark conditions.
-- Opt-in `balanced` may persist its selected scope and emit one fixed advisory instruction. `observe` collects silently. Both preserve models, effort, permissions, retries and Ponytail.
-
-Use `rg -n '^## ' references/optimization.md` to locate the relevant section of
-[references/optimization.md](references/optimization.md). For CLI syntax, field
-definitions, routing, diagnostics, recovery or experiments read through the next
-same-level heading and do not load the
-whole reference. Commands confer no permission to enable collection or control a host.
+For a requested forecast, quota analysis, recovery, routing or experiment, locate
+its heading in [references/optimization.md](references/optimization.md).
+See [telemetry preflight](references/optimization.md#telemetry-preflight) for CLI
+fallback and [loaded-session state](references/optimization.md#tool-discovery-and-loaded-session-state) for schema changes.
+For [test output](references/optimization.md#native-test-report-output) preserve
+diagnostics and exit status. When a project requires [task lifecycle checks](references/optimization.md#task-lifecycle-checks),
+record skills and evidence at start, continuation and compaction. Preserve benchmark
+conditions. For opt-in policy controls use [active efficiency policy](references/optimization.md#active-efficiency-policy). Read only the needed section and do not load the
+whole reference.
