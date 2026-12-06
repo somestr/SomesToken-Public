@@ -111,12 +111,15 @@ function reportEnvironmentContext(env = {}) {
 
 function requestOrThrow(request) {
   if (!request || typeof request !== 'object' || Array.isArray(request)
-    || Object.keys(request).some((key) => !['mode', 'last', 'task_key', 'hosts', 'totals_only'].includes(key))) {
+    || Object.keys(request).some((key) => !['mode', 'last', 'task_key', 'hosts', 'totals_only', 'format'].includes(key))) {
     throw new Error('invalid_report_request');
   }
   const mode = request?.mode;
   const last = request?.last ?? 1;
   if (Object.hasOwn(request, 'totals_only') && (mode !== 'tasks' || typeof request.totals_only !== 'boolean')) {
+    throw new Error('invalid_report_request');
+  }
+  if (Object.hasOwn(request, 'format') && (mode !== 'tasks' || request.format !== 'rows' || request.totals_only === false)) {
     throw new Error('invalid_report_request');
   }
   if (!REPORT_MODE_SET.has(mode) || !Number.isSafeInteger(last) || last < 1 || last > 100) {
@@ -145,6 +148,11 @@ function taskTotals(task) {
   return { task_key, host, label, last_observed_at, current_model, current_effort, coverage_status, coverage_gaps,
     total_tokens: measuredTotal(task.usage), main_tokens: measuredTotal(task.main_usage),
     subagent_tokens: measuredTotal(task.subagent_usage) };
+}
+
+function taskAnswerRow(task) {
+  const { host, total_tokens: total, main_tokens: main, subagent_tokens: sub, coverage_status: coverage } = taskTotals(task);
+  return { host, total, main, sub, coverage };
 }
 
 // The store keeps day rows in merge order, not date order. Return the newest
@@ -307,8 +315,8 @@ function normalizedStatus(mode, report) {
 
 export function reportFromState(state, request, source = 'unavailable', dataAccess = undefined, options = {}) {
   const { mode, last } = requestOrThrow(request);
-  // Both projections need the collector snapshot from readSomesTokenReport.
-  if (mode === 'summary' || request.totals_only === true) throw new Error('invalid_report_request');
+  // Workspace projections need the collector snapshot from readSomesTokenReport.
+  if (mode === 'summary' || request.totals_only === true || request.format === 'rows') throw new Error('invalid_report_request');
   const parts = stateParts(state);
   let report;
   const reportSource = REPORT_SOURCE_SET.has(source) ? source : 'unavailable';
@@ -546,14 +554,17 @@ export function readSomesTokenReport(env, request, options = {}) {
         (Number.isSafeInteger(b.last_observed_at)?b.last_observed_at:0)-(Number.isSafeInteger(a.last_observed_at)?a.last_observed_at:0)
         || String(a.task_key).localeCompare(String(b.task_key)));
       const selected=ordered.slice(0,request.last??100);
-      if (request.totals_only) {
+      const omitted = ordered.length - selected.length;
+      if (request.totals_only || request.format === 'rows') {
         const { schema_version, status, availability_reason, observed_at, stale, source_freshness,
           host, capture_scope, coverage_gaps, limitations } = report;
         report = { schema_version, status, availability_reason, observed_at, stale, source_freshness,
           host, capture_scope, coverage_gaps, limitations };
       }
-      report={...report,daily:undefined,total_tasks:ordered.length,returned_tasks:selected.length,
-        omitted_tasks:ordered.length-selected.length,truncated:selected.length<ordered.length,sort_basis:'last_observed_at_desc',
+      if (request.format === 'rows') {
+        report.answer = { other_tasks: report.status === 'unavailable' ? null : omitted, rows: selected.map(taskAnswerRow) };
+      } else report={...report,daily:undefined,total_tasks:ordered.length,returned_tasks:selected.length,
+        omitted_tasks:omitted,truncated:selected.length<ordered.length,sort_basis:'last_observed_at_desc',
         // Keep browsing inexpensive. Per-source histories and per-model rate
         // diagnostics belong to the explicitly selected task, not every row.
         tasks:request.totals_only ? selected.map(taskTotals) : selected.map(({sources,profile_history,profile_transitions,forecast_revisions,forecast_original,...t})=>({

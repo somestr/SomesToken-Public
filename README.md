@@ -106,6 +106,8 @@ node plugins/somestoken/bin/console.mjs --view=tasks --last=2 --totals-only --js
 
 For recent task totals, the reporting tool accepts `mode: "tasks"`, `last: 2` and `totals_only: true`. Each row shows recorded total, main-agent and subagent tokens with its coverage. A zero is measured and `null` means the count is unknown. Use the row’s `task_key` in the same host’s `task` report for model and source details.
 
+For just the counts and coverage, request `format: "rows"` in `tasks` mode. The `report.answer` object contains the newest rows in order and `other_tasks`, the number of additional retained tasks in the requested host scope. An unavailable count is `null`. The enclosing report gives the snapshot’s freshness and scope.
+
 ## Privacy
 
 Hooks and reports make no model calls, send no telemetry and upload nothing. The collector asks the locally installed Codex app-server for account quota, and Codex may contact OpenAI to answer. SomesToken does not call a billing API or scrape a dashboard.

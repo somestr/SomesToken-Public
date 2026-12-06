@@ -38,14 +38,14 @@ const PACKAGE_ROOT = path.resolve(path.dirname(ENTRY), '..');
 export const REPORT_TOOL = Object.freeze({
   name: TOOL_NAME,
   title: 'Get SomesToken Report',
-  description: 'Read sanitized, bounded local usage, model/effort, quota, health, one-axis manual workflow candidates and optimization evidence for requested telemetry/optimization only. Read-only; no paths or host-control inputs. status exact/partial/unavailable; unavailable is missing data, not a tool error. Usage counts tokens; quota is shared account capacity; zero is observed.',
+  description: 'Read sanitized, bounded usage, model/effort, quota, health, optimization evidence and one-axis manual workflow candidates on request. Read-only; no paths or host-control inputs. Status exact/partial/unavailable; unavailable is missing data, not a tool error. Usage counts tokens; quota is shared account capacity; zero is observed.',
   inputSchema: {
     type: 'object',
     properties: {
       mode: {
         type: 'string',
         enum: SOMESTOKEN_REPORT_MODES,
-        description: 'task uses trusted caller metadata; current-turn usage is provisional; unflushed data unavailable. diagnostics: collector health, overhead and passive evidence, never process liveness or active-task identity. tasks: bounded history and omission counts.',
+        description: 'task: trusted caller metadata, provisional current turn, unflushed data unavailable. diagnostics: collector health/overhead, never process liveness or active-task identity. tasks: bounded history and omission counts.',
       },
       last: {
         type: 'integer',
@@ -56,17 +56,22 @@ export const REPORT_TOOL = Object.freeze({
       task_key: {
         type: 'string',
         pattern: '^[a-f0-9]{20}$',
-        description: 'Key from tasks for host-scoped task/task-forecast history only; never active-task identity or current-turn usage.',
+        description: 'Host-scoped task/task-forecast key; never active-task identity or current-turn usage.',
       },
       totals_only: {
         type: 'boolean',
-        description: 'tasks: set true for total/main/subagent tokens per recent task. Use last for the count; omit for detail.',
+        description: 'Totals with history keys.',
+      },
+      format: {
+        type: 'string',
+        enum: ['rows'],
+        description: 'Host/total/main/sub/coverage per task. Compact JSON: report.answer on one line.',
       },
       hosts: {
         type: 'string',
         enum: ['current', 'all'],
         default: 'current',
-        description: 'tasks/daily/consumption/summary: all includes both hosts. Rows keep host; never selects a current task.',
+        description: 'all=both in tasks/daily/consumption/summary. Rows keep host; never selects a current task.',
       },
     },
     required: ['mode'],
