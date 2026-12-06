@@ -290,13 +290,13 @@ For Claude Code users, install SomesToken as a Claude plugin so its `SessionStar
 
 Claude transcript usage is normalized from provider fields: uncached input plus cache-read input becomes `input_tokens`, `cache_read_input_tokens` becomes `cached_input_tokens`, and `output_tokens` remains `output_tokens`. `cache_write_input_tokens` is retained as a separate observed component and is not folded into `total_tokens` without an active versioned pricing contract. Claude Code does not expose a separate reasoning-output counter in the hook transcript contract, so `reasoning_output_tokens` remains a non-measured zero for Claude receipts; do not describe it as observed reasoning usage.
 
-Use the installed `get_somestoken_report` tool under the name shown by the host. Read its input schema once for the available modes and fields. For total, main-agent and subagent tokens per recent task, use the requested `last` count (1–100). The last two tasks use these arguments.
+Use the loaded `get_somestoken_report` schema, discovering it once if needed. For total, main and subagent tokens with coverage, use the advertised `rows` format.
 
 ```json
-{"mode":"tasks","last":2,"totals_only":true}
+{"mode":"tasks","last":2,"format":"rows"}
 ```
 
-If the loaded schema lacks `totals_only`, omit that field and read the same totals from the detailed task rows. Also omit it for requests about input, output, cache or per-model detail. Task lists use the current host by default. Add `"hosts":"all"` when the user requests both hosts. Keep measured zero and unknown counts distinct.
+Set `last` to the requested count (1–100). In `report.answer`, rows are newest first and `other_tasks` counts remaining retained tasks. Keep unknown (`null`) distinct from measured zero. Default to this host. Add `"hosts":"all"` only for both. For task keys or tools without `rows`, use `totals_only:true` if supported. If neither option exists, read `report.tasks` from plain `tasks`. Use plain `tasks` for input, output, cache or model detail.
 
 ```text
 mode: last | task | tasks | daily | consumption | task-forecast | usage | profiles | fast | quality | health | efficiency | loops | plans | plan-comparison | quota | credits | limits | limit-recovery | capabilities | provenance | recommendations | workflow | session-summary | trends | compare | acceptance | experiments | experiment | optimization | measured-reduction | manual-gates | goal-hygiene | shadow-policy | calibration | diagnostics | summary
@@ -342,7 +342,7 @@ A stopped/stale collector needs a collector check, not a task/model restart.
 Quota-only failure does not erase available local usage. Do not configure a new
 feed during an unrelated task; disabled workspace monitoring is optional.
 
-For task browsing, preserve `total_tasks`, `returned_tasks`, `omitted_tasks` and
+For task lists with keys, preserve `total_tasks`, `returned_tasks`, `omitted_tasks` and
 `truncated`. Never describe the displayed first 100 tasks (20 in the console)
 as the complete workspace when rows are omitted. Observed model/effort may
 include transitions; unfinished historical records are not proof a task is
@@ -821,7 +821,7 @@ profile revision updates current planning but cannot relabel earlier work; the
 first eligible numeric prediction remains frozen. Existing hooks and the
 collector remain model-free and do not create tasks or apply profiles.
 
-Unfinished recorded responses are measurable; the current unflushed response is unavailable, never zero. Header-only legacy tasks have no token total. Shared account quota windows cannot be exactly apportioned to simultaneous tasks. Forecasts remain experimental/learning until comparable independent samples exist; API dollar equivalents are not actual bills or Codex credit charges. The workspace collector covers configured Codex records and opted-in Claude numeric hook feeds. Claude capture authorizes host-supplied transcript paths and their exact task-owned documented subagent directory; private source configuration permits later background refresh without a new hook. It cannot prove inventory outside those task scopes. Cloud and other-device coverage remains unavailable. Updated stable CLI and collector code can serve explicitly requested current detail without interrupting active tasks; the loaded MCP implementation and schema remain old until the host's normal reload. Background collection continues without interrupting active tasks.
+Unfinished recorded responses are measurable; the current unflushed response is unavailable, never zero. Header-only legacy tasks have no token total. Shared account quota windows cannot be exactly apportioned to simultaneous tasks. Forecasts remain experimental/learning until comparable independent samples exist; API dollar equivalents are not actual bills or Codex credit charges. The workspace collector covers configured Codex records and opted-in Claude numeric hook feeds. Claude capture authorizes host-supplied transcript paths and their exact task-owned documented subagent directory; private source configuration permits later background refresh without a new hook. It cannot prove inventory outside those task scopes. Cloud and other-device coverage remains unavailable. After an update, use the [schema your host exposes](#tool-discovery-and-loaded-session-state). Background collection continues without interrupting active tasks.
 
 For explicitly requested telemetry in an already running task whose MCP inventory is old or absent, the managed local command `somestoken --task-id=<verified-Codex-task-UUID> --current --json` reads the latest observed request group from the collector. Omit `--current` for retained history. Verify the task UUID; never select the newest task in its place. This is an explicit local audit, not proof of MCP caller correlation. It does not call a model, restart a task, or rescan transcripts. Preserve stale/partial/unflushed limitations. No routine repeated invocation is required during unrelated work.
 

@@ -23,35 +23,32 @@ zero as 0 and null for unknown numbers. A JSON object starts with `{` and ends w
 
 ## Choose a report
 
-Discover the installed `get_somestoken_report` once and follow its input schema.
-For total, main-agent and subagent tokens by recent task, use `tasks` and the
-requested `last` count (1–100). For the last two tasks use this call.
+Use the loaded `get_somestoken_report` schema. Discover it once if needed.
+For total, main and subagent tokens by recent task, use `rows` if advertised.
 
 ```json
-{"mode":"tasks","last":2,"totals_only":true}
+{"mode":"tasks","last":2,"format":"rows"}
 ```
 
-Omit `totals_only` on older schemas or for detailed counters (input, output,
-cache). Default to the current host. Add `"hosts":"all"` only when both hosts are
-requested. Preserve list order and the reported `total_tasks`, `returned_tasks`,
-`omitted_tasks` and `truncated` when interpreting the list. Return only the
-requested fields. A single-task answer must never include another task’s details.
-Fetch task detail only when needed.
+Set `last` to the requested count (1–100). Read the newest-first rows and
+`other_tasks` from `report.answer` with the snapshot’s status and freshness.
+Default to this host. Add `"hosts":"all"` only when both are requested.
+For task keys or schemas without `rows`, use `totals_only:true` if supported.
+Use plain `tasks` when neither option exists or for input, output, cache or
+model detail. Return only requested fields. A single-task answer covers one task.
 
 | Request | Mode |
 | --- | --- |
 | Current Codex task | `task` |
 | Latest receipt and agent breakdown | `last` |
-| Where usage or quota went | `consumption` (current host windows, host readings and usage by task/model/effort/role) |
-| Aggregate receipts or observed model/effort buckets | `usage` or `profiles` |
+| Quota windows and usage by task/model/effort/role | `consumption` |
+| Aggregate receipts or model/effort groups | `usage` or `profiles` |
 | Collection health | `diagnostics` |
-| Latest receipt, ten recent tasks, consumption and health together | `summary` |
+| Latest receipt, ten tasks, consumption and health | `summary` |
 
-For other requests use the matching fixed mode. No routine telemetry preflight.
-If MCP is unavailable for a requested historical report, use the bundled local
-CLI only from the host-owned `PLUGIN_ROOT` (Codex) or `CLAUDE_PLUGIN_ROOT`
-(Claude). A loaded reporter keeps its version and instructions until host reload.
-For stale reports see [loaded-session state](references/optimization.md#tool-discovery-and-loaded-session-state).
+Skip routine preflight. If historical MCP reporting is unavailable, use the bundled
+CLI only from host-owned `PLUGIN_ROOT` (Codex) or `CLAUDE_PLUGIN_ROOT` (Claude).
+A loaded reporter keeps its version and instructions until reload. See [loaded-session state](references/optimization.md#tool-discovery-and-loaded-session-state).
 
 ## Bind the task
 
