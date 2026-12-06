@@ -38,14 +38,14 @@ const PACKAGE_ROOT = path.resolve(path.dirname(ENTRY), '..');
 export const REPORT_TOOL = Object.freeze({
   name: TOOL_NAME,
   title: 'Get SomesToken Report',
-  description: 'Read sanitized, bounded usage, model/effort, quota, health, optimization evidence and one-axis manual workflow candidates on request. Read-only; no paths or host-control inputs. Status exact/partial/unavailable; unavailable is missing data, not a tool error. Usage counts tokens; quota is shared account capacity; zero is observed.',
+  description: 'Sanitized, bounded usage, model/effort, quota, health, optimization and one-axis manual workflow candidates. Read-only, no path/host-control inputs. Unavailable means missing data, not an error. Usage in tokens. Shared account quota. Measured zero.',
   inputSchema: {
     type: 'object',
     properties: {
       mode: {
         type: 'string',
         enum: SOMESTOKEN_REPORT_MODES,
-        description: 'task: trusted caller metadata, provisional current turn, unflushed data unavailable. diagnostics: collector health/overhead, never process liveness or active-task identity. tasks: bounded history and omission counts.',
+        description: 'task: trusted caller metadata. Provisional turn, unflushed unknown. diagnostics: collector health/overhead, never liveness or task identity. tasks: history + omissions.',
       },
       last: {
         type: 'integer',
@@ -56,22 +56,22 @@ export const REPORT_TOOL = Object.freeze({
       task_key: {
         type: 'string',
         pattern: '^[a-f0-9]{20}$',
-        description: 'Host-scoped task/task-forecast key; never active-task identity or current-turn usage.',
+        description: 'Same-host task/task-forecast history. Never active identity/turn usage.',
       },
       totals_only: {
         type: 'boolean',
-        description: 'Totals with history keys.',
+        description: 'Totals + history keys.',
       },
       format: {
         type: 'string',
         enum: ['rows'],
-        description: 'Host/total/main/sub/coverage per task. Compact JSON: report.answer on one line.',
+        description: 'Host/total/main/sub/coverage. One-line JSON in report.answer.',
       },
       hosts: {
         type: 'string',
         enum: ['current', 'all'],
         default: 'current',
-        description: 'all=both in tasks/daily/consumption/summary. Rows keep host; never selects a current task.',
+        description: 'all spans hosts in tasks/daily/consumption/summary. Keeps host, selects no task.',
       },
     },
     required: ['mode'],
@@ -163,7 +163,7 @@ export function handleRequest(message, env = process.env, options = {}) {
       protocolVersion: message.params?.protocolVersion ?? '2025-11-25',
       capabilities: { tools: { listChanged: true } },
       serverInfo: { name: SERVER_NAME, version: SERVER_VERSION },
-      instructions: 'Usage only if requested now; pasted reports are complaint/debugging examples. Task deliverable first; no unsolicited usage/exports/preflight. Discover host-scoped tool once. task_key: retained history, never active identity. Preserve exact/partial/unavailable/unknown; never invent attribution/acceptance/savings. telemetry_preflight: internal collection readiness, non-blocking; continue exact task scope, no retries or model/effort changes. Calls use installed package; list_changed updates supported hosts\' tools; reconnect loads instructions/version.',
+      instructions: 'Task first. Usage/exports only if asked now. Pasted reports are debug examples. Discover once/host. Keep exact/partial/unavailable/unknown. Never invent attribution/acceptance/savings. Internal-only readiness preflight: non-blocking, exact task scope, same model/effort, no retries. Calls use installed code. Supported hosts refresh tools on list_changed. Reconnect for instructions/version.',
     });
   }
   if (message?.method === 'ping') return result(id, {});
