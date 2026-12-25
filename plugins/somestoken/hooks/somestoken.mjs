@@ -65,8 +65,9 @@ if (typeof context?.additionalContext === 'string') {
     import('../lib/optimization/active-policy.mjs'), import('../lib/handoff/hook.mjs')]);
   const lines = context.additionalContext.split('\n');
   const handoff = lines.filter(isHandoffContext), fixed = lines.filter(line => !isHandoffContext(line)).join('\n');
+  const host = hookEnv.SOMESTOKEN_RUNTIME === 'claude' ? 'claude' : 'codex';
   if (['SessionStart', 'UserPromptSubmit', 'PostToolUse'].includes(event) && handoff.length <= 2
-    && (fixed ? isFixedPolicyContext({ hookEventName: event, additionalContext: fixed }) : handoff.length > 0)) {
+    && (fixed ? isFixedPolicyContext({ hookEventName: event, additionalContext: fixed }, host) : handoff.length > 0)) {
     output.hookSpecificOutput = { hookEventName: event, additionalContext: context.additionalContext };
   }
 }

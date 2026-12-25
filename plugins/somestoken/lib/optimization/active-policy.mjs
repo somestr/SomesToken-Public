@@ -3,16 +3,26 @@ import fs,{realpathSync} from 'node:fs';
 import {hashId, hashOpaqueHostIdentifier,isHashedIdentity} from '../core.mjs';
 import {DEVELOPMENT_CONTEXT} from './lifecycle-checks.mjs';
 
-export const ACTIVE_POLICY_VERSION = 12;
+// The quota study pins the Codex policy. Claude retains its own delivery version.
+export const ACTIVE_POLICY_VERSION = 13;
 const MAX_ITEMS = 128;
-const HOSTS = ['codex','claude'];
 const MODES = ['observe','balanced'];
 const SCOPES = ['task','project','repository','host'];
 // A delivery records the selection it came from; derive the pattern from SCOPES so a
 // new scope cannot be dropped on reload (that re-sent the policy on every prompt).
 const SELECTION_KEY = new RegExp(`^(codex|claude):(host:all|(?:${SCOPES.filter(scope=>scope!=='host').join('|')}):[a-f0-9]{20})$`);
 const integer = value => Number.isSafeInteger(value) && value >= 0;
-const POLICY_CONTEXT = 'SomesToken balanced efficiency policy: reuse project code, standard APIs and supplied context; only necessary dependencies. Fix shared causes; preserve safeguards. Batch independent prep; read relevant ranges/diffs/returned contracts before edits; use documented tool formats. Focus edits; on rejection inspect what applied and repair only affected parts without resending unchanged code. Combine successful edits with known checks; never check failed edits. No speculative rewrites or duplicate commentary code. Use compact Node/native summaries; retain failures/original detail. Wait up to 10 seconds for short checks; long work async. Reuse checks only with code, inputs, configuration, tools and environment unchanged; complete required tests/final gates. Prepare runtimes/access before measuring; retry with new evidence. Keep scope/model/effort/permissions; no session reset or token-target stop. Delegate only authorized work; count setup/main/child/rework. For behaviour-preserving code changes use the somestoken-code skill (change start, edit, change finish); no other optimization skill required. Telemetry only when asked. Compare accepted work, uncached input, output and elapsed time; fewer tokens do not establish quota savings.';
+const POLICIES = {
+  codex: {
+    version: ACTIVE_POLICY_VERSION,
+    context: 'SomesToken balanced efficiency policy: reuse project code, standard APIs and context. Minimize dependencies. Fix shared causes safely. Batch independent prep. Read relevant lines, diffs and contracts first. Follow tool formats. Edit narrowly. Check what applied and resend fixes only. Pair checks only with successful edits. No speculative rewrites or repeated code in updates. Compact Node/native summaries, full failures and originals. Short checks up to 10s, rest async. Reuse checks only on unchanged code, inputs, config, tools and environment. Run required tests and gates. Prepare access and runtime before measuring. Retry on new evidence. Keep scope, model, effort and permissions. No session reset or token targets. Delegate with consent. Count setup, main, child, rework. For behaviour-preserving code changes use the somestoken-code skill (change start, edit, change finish). No other optimization skill needed. Usage on request only. Compare accepted work, uncached input, output and elapsed time. Token cuts cannot prove quota savings.',
+  },
+  claude: {
+    version: 12,
+    context: 'SomesToken balanced efficiency policy: reuse project code, standard APIs and supplied context; only necessary dependencies. Fix shared causes; preserve safeguards. Batch independent prep; read relevant ranges/diffs/returned contracts before edits; use documented tool formats. Focus edits; on rejection inspect what applied and repair only affected parts without resending unchanged code. Combine successful edits with known checks; never check failed edits. No speculative rewrites or duplicate commentary code. Use compact Node/native summaries; retain failures/original detail. Wait up to 10 seconds for short checks; long work async. Reuse checks only with code, inputs, configuration, tools and environment unchanged; complete required tests/final gates. Prepare runtimes/access before measuring; retry with new evidence. Keep scope/model/effort/permissions; no session reset or token-target stop. Delegate only authorized work; count setup/main/child/rework. For behaviour-preserving code changes use the somestoken-code skill (change start, edit, change finish); no other optimization skill required. Telemetry only when asked. Compare accepted work, uncached input, output and elapsed time; fewer tokens do not establish quota savings.',
+  },
+};
+const HOSTS = Object.keys(POLICIES);
 const DISABLED_CONTEXT = 'SomesToken balanced efficiency policy is disabled for this scope. Continue the user\'s chosen workflow and required tests; background measurement stays enabled. Do not add routine usage reports.';
 
 function projectKey(cwd) {
@@ -97,9 +107,10 @@ export function activePolicyStatus(state, selector) {
   const policies=normalizeActivePolicies(state);
   const key=recordKey(selector), record=policies.selections[key];
   if(!record)return {ok:true,status:'not_selected',policy:null};
-  const emitted=Object.values(policies.deliveries).filter(row=>row.selection_key===key&&row.revision===record.revision&&row.mode===record.mode&&row.policy_version===ACTIVE_POLICY_VERSION);
+  const {version}=POLICIES[record.host];
+  const emitted=Object.values(policies.deliveries).filter(row=>row.selection_key===key&&row.revision===record.revision&&row.mode===record.mode&&row.policy_version===version);
   return {ok:true,status:'selected',policy:{host:record.host,scope:record.scope,mode:record.mode,revision:record.revision,
-    selected_at:record.selected_at,policy_version:ACTIVE_POLICY_VERSION,
+    selected_at:record.selected_at,policy_version:version,
     development_required:record.development_required===true,
     delivery_status:emitted.length?'hook_emitted':'awaiting_hook',emitted_sessions:emitted.length,
     application_status:'unverified',savings_status:'unmeasured',target_percent:{minimum:10,maximum:30}}};
@@ -138,16 +149,19 @@ export function activePolicyHookContext(state, {host,session_id,cwd,event,source
   const mode=selected?.mode??'observe',key=selected?recordKey(selected):'none',revision=selected?.revision??0;
   const reload=event==='SessionStart'&&['resume','clear','compact'].includes(source);
   if(mode==='observe'&&prior?.mode!=='balanced')return null;
-  if(!reload&&prior?.selection_key===key&&prior.revision===revision&&prior.mode===mode&&prior.policy_version===ACTIVE_POLICY_VERSION)return null;
+  const {version,context}=POLICIES[host];
+  if(!reload&&prior?.selection_key===key&&prior.revision===revision&&prior.mode===mode&&prior.policy_version===version)return null;
   // Reinsert into insertion order so retention keeps the most recent sessions.
   delete normalized.deliveries[deliveryKey];
-  normalized.deliveries[deliveryKey]={selection_key:key,revision,mode,policy_version:ACTIVE_POLICY_VERSION,emitted_at:at,emission_count:Math.min((prior?.emission_count??0)+1,1_000_000)};
+  normalized.deliveries[deliveryKey]={selection_key:key,revision,mode,policy_version:version,emitted_at:at,emission_count:Math.min((prior?.emission_count??0)+1,1_000_000)};
   Object.assign(state,normalizeActivePolicies(normalized));
-  return {hookEventName:event,additionalContext:mode==='balanced'?POLICY_CONTEXT:DISABLED_CONTEXT};
+  return {hookEventName:event,additionalContext:mode==='balanced'?context:DISABLED_CONTEXT};
 }
 
-export function isFixedPolicyContext(output) {
+export function isFixedPolicyContext(output,host='codex') {
+  if(!HOSTS.includes(host))return false;
+  const {context}=POLICIES[host];
   return output && ['SessionStart','UserPromptSubmit'].includes(output.hookEventName)
-    && [POLICY_CONTEXT,DISABLED_CONTEXT,DEVELOPMENT_CONTEXT,
-      POLICY_CONTEXT+'\n'+DEVELOPMENT_CONTEXT,DISABLED_CONTEXT+'\n'+DEVELOPMENT_CONTEXT].includes(output.additionalContext);
+    && [context,DISABLED_CONTEXT,DEVELOPMENT_CONTEXT,
+      context+'\n'+DEVELOPMENT_CONTEXT,DISABLED_CONTEXT+'\n'+DEVELOPMENT_CONTEXT].includes(output.additionalContext);
 }
