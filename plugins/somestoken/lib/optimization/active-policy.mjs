@@ -1,7 +1,7 @@
 import path from 'node:path';
 import fs,{realpathSync} from 'node:fs';
 import {hashId, hashOpaqueHostIdentifier,isHashedIdentity} from '../core.mjs';
-import {DEVELOPMENT_CONTEXT} from './lifecycle-checks.mjs';
+import {developmentContext} from './lifecycle-checks.mjs';
 
 // The quota study pins the Codex policy. Claude retains its own delivery version.
 export const ACTIVE_POLICY_VERSION = 13;
@@ -161,7 +161,8 @@ export function activePolicyHookContext(state, {host,session_id,cwd,event,source
 export function isFixedPolicyContext(output,host='codex') {
   if(!HOSTS.includes(host))return false;
   const {context}=POLICIES[host];
+  const reminder=developmentContext(host);
   return output && ['SessionStart','UserPromptSubmit'].includes(output.hookEventName)
-    && [context,DISABLED_CONTEXT,DEVELOPMENT_CONTEXT,
-      context+'\n'+DEVELOPMENT_CONTEXT,DISABLED_CONTEXT+'\n'+DEVELOPMENT_CONTEXT].includes(output.additionalContext);
+    && [context,DISABLED_CONTEXT,reminder,
+      context+'\n'+reminder,DISABLED_CONTEXT+'\n'+reminder].includes(output.additionalContext);
 }

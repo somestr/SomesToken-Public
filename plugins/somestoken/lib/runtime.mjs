@@ -1,6 +1,6 @@
 import { activePolicyHookContext, activeTaskPolicy } from './optimization/active-policy.mjs';
 import { handoffHookResponse, rememberPluginData } from './handoff/hook.mjs';
-import { recordLifecycleEvent, DEVELOPMENT_CONTEXT } from './optimization/lifecycle-checks.mjs';
+import { recordLifecycleEvent, developmentContext } from './optimization/lifecycle-checks.mjs';
 import { captureTaskForecastProfile } from './task-profiles.mjs';
 import { workspaceDirectory, readWorkspaceFile, codexConsentEnvironment } from './workspace-usage.mjs';
 import { configuredCodexLedgerRoot } from './codex-ledger.mjs';
@@ -3054,8 +3054,11 @@ export async function handleHook(input, eventName, env = process.env, deferred =
             duplicateStart:efficiency?.duplicate_session_start===true,developmentRequired:selection?.development_required===true,
             enabled,monitor:enabled?readWorkspaceFile(workspaceDirectory(hookEnv),'monitor.json'):null,
           });
-          if(lifecycle.needs_context&&['SessionStart','UserPromptSubmit'].includes(name))response.hookSpecificOutput={
-            hookEventName:name,additionalContext:policyContext?policyContext.additionalContext+'\n'+DEVELOPMENT_CONTEXT:DEVELOPMENT_CONTEXT};
+          if(lifecycle.needs_context&&['SessionStart','UserPromptSubmit'].includes(name)){
+            const reminder=developmentContext(runtime);
+            response.hookSpecificOutput={
+              hookEventName:name,additionalContext:policyContext?policyContext.additionalContext+'\n'+reminder:reminder};
+          }
         }
         if (['SessionStart','UserPromptSubmit'].includes(name)) {
           try { rememberPluginData(hookEnv, runtime); } catch { /* The handoff CLI and the Codex MCP reporter find host data through it. */ }

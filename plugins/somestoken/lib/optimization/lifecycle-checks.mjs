@@ -12,6 +12,12 @@ const hash=value=>createHash('sha256').update(value).digest('hex');
 const identity=({host,session_id}={})=>{const key=HOSTS.includes(host)&&hashOpaqueHostIdentifier(session_id,host);return key?`${host}:${key}`:null;};
 export const DEVELOPMENT_CONTEXT="SomesToken development check is required on start/resume. Before edits, select and read relevant skills and references. Get this task's generation N via optimization.mjs lifecycle status. Run lifecycle skills --stage selected --generation N --evidence FILE. After use, repeat with --stage applied and source, application and verification files. Finish with lifecycle check. Files record self-reported use only. Deliver first. Report usage only on request.";
 
+const CODEX_DEVELOPMENT_CONTEXT='SomesToken development check is required on start/resume. Select/read skills/refs before edits. Get N via optimization.mjs lifecycle status. Run lifecycle skills --stage selected --generation N --evidence FILE. After use --stage applied with source/application/verification files. Run lifecycle check. Self-report only. Deliver first. Report usage only on request.';
+
+export function developmentContext(host) {
+ return host==='codex'?CODEX_DEVELOPMENT_CONTEXT:DEVELOPMENT_CONTEXT;
+}
+
 function collection(value={}) {
  value=value&&typeof value==='object'?value:{};
  return {enabled:value.enabled===true,status:STATES.includes(value.status)?value.status:'unavailable',
