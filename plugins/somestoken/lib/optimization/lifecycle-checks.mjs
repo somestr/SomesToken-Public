@@ -37,6 +37,8 @@ export function normalizeLifecycleChecks(value) {
   const selected=(typeof row.selection_digest==='string'&&DIGEST.test(row.selection_digest))&&COUNT(row.skill_count)&&row.skill_count>0&&row.skill_count<=32;
   result.sessions[key]={generation:row.generation,started_at:row.started_at,checked_at:row.checked_at,phase:row.phase,
    development_required:row.development_required===true,collection:collection(row.collection),
+   ...(key.startsWith('codex:')&&row.phase==='starting'&&row.development_required===true&&row.startup_reminder_emitted===true
+    ?{startup_reminder_emitted:true}:{}),
    skill_count:selected?row.skill_count:0,selection_digest:selected?row.selection_digest:null,
    evidence_digest:selected&&(typeof row.evidence_digest==='string'&&DIGEST.test(row.evidence_digest))?row.evidence_digest:null};
   result.generation=Math.max(result.generation,row.generation);
@@ -47,7 +49,8 @@ export function normalizeLifecycleChecks(value) {
 /** A mandatory check record, never a claim that unflushed task usage is known. */
 export function recordLifecycleEvent(state,input={},now=Date.now()) {
  const key=identity(input);if(!state||!key||!EVENTS.includes(input.event)||!COUNT(now))return {changed:false};
- const normalized=normalizeLifecycleChecks(state),old=normalized.sessions[key],awaitingPrompt=old?.phase==='starting';
+ const normalized=normalizeLifecycleChecks(state),old=normalized.sessions[key];
+ const remindOnPrompt=input.event==='UserPromptSubmit'&&old?.phase==='starting'&&!old.startup_reminder_emitted;
  const opening=['SessionStart','UserPromptSubmit','PostCompact'].includes(input.event);
  const restart=!old||input.event==='PostCompact'||input.event==='SessionStart'&&(!input.duplicateStart||['resume','clear','compact'].includes(input.source))
   ||input.event==='UserPromptSubmit'&&old.phase!=='starting';
@@ -58,6 +61,9 @@ export function recordLifecycleEvent(state,input={},now=Date.now()) {
   normalized.generation++;
   row={generation:normalized.generation,started_at:now,checked_at:now,phase:'starting',
    development_required:input.developmentRequired===true,skill_count:0,selection_digest:null,evidence_digest:null};
+  // Only an explicit Codex startup supplies the reminder before the first prompt.
+  if(input.host==='codex'&&input.event==='SessionStart'&&input.source==='startup'&&row.development_required)
+   row.startup_reminder_emitted=true;
  }
  row.checked_at=now;
  if(input.event==='UserPromptSubmit')row.phase='active';
@@ -70,7 +76,7 @@ export function recordLifecycleEvent(state,input={},now=Date.now()) {
   success_at:validAt(monitor.last_success_at),failed:Boolean(monitor.last_error_code)&&!quotaOnly});
  delete normalized.sessions[key];normalized.sessions[key]=row;
  Object.assign(state,normalizeLifecycleChecks(normalized));
- return {changed:true,restarted:restart,needs_context:row.development_required&&opening&&(restart||input.event==='UserPromptSubmit'&&awaitingPrompt)};
+ return {changed:true,restarted:restart,needs_context:row.development_required&&opening&&(restart||remindOnPrompt)};
 }
 
 export function lifecycleCheck(state,input={},now=Date.now()) {
